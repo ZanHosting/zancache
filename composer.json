@@ -1,0 +1,35 @@
+{
+  "name": "zanhosting/zancache",
+  "description": "Cache interface for PHP with backends for APCu, files, Redis and Memcached.",
+  "homepage": "https://zanhosting.com/",
+  "type": "library",
+  "license": "Apache-2.0",
+  "authors": [
+    {
+      "name": "ZanHosting Corporation",
+      "homepage": "https://zanhosting.com/"
+    }
+  ],
+  "require": {
+    "php": ">=8.5",
+    "ext-hash": "*"
+  },
+  "suggest": {
+    "ext-apcu": "For the APCu backend",
+    "ext-memcached": "For the Memcached backend",
+    "ext-redis": "For the Redis backend"
+  },
+  "autoload": {
+    "psr-4": {
+      "ZanHosting\\ZanCache\\": ""
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  },
+  "config": {
+    "sort-packages": true
+  }
+}
