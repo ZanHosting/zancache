@@ -11,14 +11,14 @@ use function is_string;
 use function time;
 
 /**
- * The cache in Memcached, through the memcached extension: shared by
- * every machine that reaches its servers. Pass a client with its servers
- * already added. Values are kept as CachedBytes writes them; a key is at
- * most 250 bytes, without spaces or control characters.
+ * Memcached-backed cache using the memcached extension, shared across all
+ * machines connected to the configured servers. Pass a client that already has
+ * its servers added. Values are encoded with CachedBytes; keys may be up to
+ * 250 bytes and must not contain spaces or control characters.
  */
 final readonly class MemcachedCache implements ZanCache
 {
-    /** Memcached reads a TTL longer than 30 days as a Unix time. */
+    /** Memcached interprets TTLs greater than 30 days as Unix timestamps. */
     private const int LONGEST_RELATIVE_TTL = 2_592_000;
 
     public function __construct(private Memcached $memcached) {}
@@ -50,9 +50,8 @@ final readonly class MemcachedCache implements ZanCache
     }
 
     /**
-     * Memcached counts only a value that is there, so a missing count is
-     * added at `step`; when another worker added it first, this one
-     * counts onto theirs.
+     * Memcached only increments existing keys, so initialize a missing key
+     * to `step`. If another worker creates it concurrently, increment theirs.
      */
     public function increment(string $key, int $step = 1, int $ttl = 0): ?int
     {

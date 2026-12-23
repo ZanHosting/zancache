@@ -1,6 +1,6 @@
 {
   "name": "zanhosting/zancache",
-  "description": "Cache interface for PHP with backends for APCu, files, Redis and Memcached.",
+  "description": "Cache interface for PHP with backends for APCu, local files, Redis, and Memcached.",
   "homepage": "https://zanhosting.com/",
   "type": "library",
   "license": "Apache-2.0",

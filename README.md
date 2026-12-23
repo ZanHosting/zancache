@@ -23,7 +23,7 @@ declare(strict_types=1);
 
 use ZanHosting\ZanCache\ZanCacheDetector;
 
-$cache = ZanCacheDetector::detect(); // ApcuCache if enabled, else FileCache
+$cache = ZanCacheDetector::detect(); // Uses ApcuCache if enabled, otherwise falls back to FileCache
 
 $cache->set(key: 'greeting', value: 'hello', ttl: 60);
 $value = $cache->get(key: 'greeting', default: 'fallback');
@@ -66,8 +66,8 @@ $memcached = new MemcachedCache($configuredMemcached); // servers must already b
 ## Notes
 
 - `ttl` is measured in seconds. Passing `0` keeps an entry until the backend evicts or deletes it.
-- Every backend, `ApcuCache` included, stores text, numbers, booleans, null, and arrays of these, nested at most 64 levels and containing at most a million values in all. Passing anything else (including an object) to `set()` or `add()` throws `InvalidArgumentException`. In `FileCache`, `RedisCache`, and `MemcachedCache`, an entry that can't be read, holds an object, or exceeds these limits reads back as a miss, never an error. Still, keep every cache backend writable only by your application, because anyone who can write to a cache controls what values and keys your application reads back.
-- **`FileCache` requires a private directory:** Before reading or writing anything, the constructor creates the directory with mode `0700` if it is missing and throws a `RuntimeException` explaining why if the path is a symbolic link, is owned by another user, or is writable by its group or others. Cache files and the lock file are created with mode `0600`. On a shared server, another account could create the folder `ZanCacheDetector` chooses under the system temporary directory before you do; when that happens, the detector throws instead of choosing another path. Pass `FileCache` a dedicated directory of your own (as shown above), or use Redis or Memcached.
+- Every backend, `ApcuCache` included, stores strings, numbers, booleans, `null`, and arrays of these, nested up to 64 levels deep and containing up to 1,000,000 total values. Passing anything else (including an object) to `set()` or `add()` throws `InvalidArgumentException`. In `FileCache`, `RedisCache`, and `MemcachedCache`, an entry that can't be read, holds an object, or exceeds these limits reads back as a miss rather than an error. Still, keep every cache backend writable only by your application, because anyone who can write to a cache controls what values and keys your application reads back.
+- **`FileCache` requires a private directory:** Before reading or writing anything, the constructor creates the directory with mode `0700` if it is missing and throws a `RuntimeException` explaining why if the path is a symbolic link, is owned by another user, or is writable by group or others. Cache files and the lock file are created with mode `0600`. On a shared server, another account could create the folder `ZanCacheDetector` chooses under the system temporary directory before you do; when that happens, the detector throws instead of choosing another path. Pass `FileCache` a dedicated directory of your own (as shown above), or use Redis or Memcached.
 - `FileCache` writes under an exclusive `flock` on `.lock` and atomically renames `.writing` into place so lockless readers see either the complete file or nothing. Roughly 1 in 1,000 writes sweeps expired files.
 - `RedisCache` and `MemcachedCache` share entries across machines. Because `MemcachedCache` stores values through `CachedBytes`, keys are subject to Memcached's 250-byte limit with no spaces or control characters, and TTLs longer than 30 days are converted to Unix timestamps.
 

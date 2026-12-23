@@ -12,23 +12,20 @@ use function set_error_handler;
 use function unserialize;
 
 /**
- * Values as bytes, for a cache that keeps only bytes (Redis, Memcached,
- * a file). A whole number is kept as its digits, so the cache can count
- * it (increment()); anything else in PHP's own format, which never starts
- * with a digit or a minus sign, so the first byte tells the two apart.
+ * Byte serialization for byte-only caches (Redis, Memcached, and files).
+ * Integers are stored as plain decimal digits so atomic increment() works;
+ * all other values use PHP's serialize() format, which never begins with a
+ * digit or minus sign, keeping the two formats unambiguous.
  *
- * A value holds text, numbers, booleans, null and lists of them (nested
- * at most 64 levels), never an object or a resource: one is refused when
- * it is written, and what is read back is never built into an object, so
- * an entry planted in the store cannot start anything. An entry that does
- * not decode (written by another program or an older version, or cut
- * short), that holds an object, or that nests too deep (one that refers to
- * itself does), is a miss, never an error, so the caller fetches the value
- * again.
+ * Values may contain only strings, numbers, booleans, null, and arrays of
+ * those values (up to 64 levels deep)—never objects or resources. Objects are
+ * rejected on write and disallowed on unserialize() so tampered cache entries
+ * cannot instantiate classes. Entries that fail to decode, contain objects, or
+ * exceed the depth limit are treated as cache misses rather than errors.
  */
 final class CachedBytes
 {
-    /** @throws InvalidArgumentException An object, a resource, or lists nested too deep. */
+    /** @throws InvalidArgumentException If the value contains an object, a resource, or arrays nested too deeply. */
     public static function of(mixed $value): string
     {
         if (is_int(value: $value)) {

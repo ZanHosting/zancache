@@ -34,23 +34,20 @@ use const LOCK_EX;
 use const LOCK_UN;
 
 /**
- * The cache as files in one folder: shared by the workers of one machine,
- * and kept across restarts. The slowest cache, for a server with no other.
- * Each key is a file named by its SHA-256, holding when it ends (8 bytes,
- * 0 for never) and its value as CachedBytes writes it. Every write holds
- * the folder's one lock file, so add() and increment() see no write in
- * between, and lands by renaming a finished file into place, so a read,
- * which takes no lock, sees a whole file or none. About one write in
- * SWEEP_ODDS also deletes the ended files.
+ * File-backed cache stored in a single directory: shared across workers on one
+ * machine and persisted across restarts. It is the slowest backend, intended
+ * for servers without APCu, Redis, or Memcached. Each key maps to a file named
+ * by its SHA-256 hash containing an 8-byte expiration timestamp (0 for no
+ * expiry) followed by the value encoded by CachedBytes. Writes acquire a
+ * single directory lock so add() and increment() stay atomic, and replace
+ * entries via rename() so lockless reads always see either a complete file or
+ * nothing. Roughly one write in SWEEP_ODDS also removes expired files.
  *
- * The folder must be the application's own: a cache holds the keys and tokens
- * its callers trust, so whoever can write in the folder can plant their own
- * JWKS keys, address pins and tokens, and what a package then trusts is
- * theirs. (Entries are read without building any object, so this is not about
- * code in an entry; it is about what the entry says.) So the
- * constructor, before anything is read or written, makes the folder with
- * 0700 when it is missing and refuses one that is a link, that belongs to
- * another user or that group or others can write to.
+ * The directory must be private to this application: cached data includes
+ * JWKS keys, pinned addresses, and tokens, so anyone who can write to the
+ * directory could tamper with what callers trust. The constructor creates the
+ * directory with mode 0700 if missing, and rejects a symlink, a directory owned
+ * by another user, or one that its group or others can write to.
  */
 final class FileCache implements ZanCache
 {
@@ -60,15 +57,14 @@ final class FileCache implements ZanCache
 
     private const string WRITING_FILE = '.writing';
 
-    /** @var resource|null The lock file, opened at this cache's first write. */
+    /** @var resource|null Lock file handle, opened lazily on the first write. */
     private $lock = null;
 
-    /** @throws RuntimeException when the folder is not safe to keep entries in */
+    /** @throws RuntimeException If the directory is not safe to use as a cache store. */
     public function __construct(private readonly string $directory)
     {
         if (!is_dir(filename: $directory)) {
-            // Another worker may make it at the same moment, and so may
-            // anyone else: it is looked at, not trusted, below.
+            // Another worker or user may create the directory concurrently; validate it below.
             @mkdir(directory: $directory, permissions: 0o700, recursive: true);
         }
         clearstatcache();
@@ -81,8 +77,7 @@ final class FileCache implements ZanCache
                 message: "The file cache folder {$directory} must be a real folder that only its owner can write to.",
             );
         }
-        // A file made now belongs to the user this process runs as, so a
-        // folder made by someone else shows as another owner.
+        // A newly created file is owned by this process's user, letting us verify directory ownership.
         $probe = $directory . '/.probe-' . bin2hex(string: random_bytes(length: 8));
         $handle = @fopen(filename: $probe, mode: 'x');
         if ($handle === false) {
@@ -139,7 +134,7 @@ final class FileCache implements ZanCache
         return true;
     }
 
-    /** A file can always count, so the count is never null. */
+    /** File-backed counters are always supported, so the return value is never null. */
     public function increment(string $key, int $step = 1, int $ttl = 0): int
     {
         $this->lock();
@@ -165,7 +160,7 @@ final class FileCache implements ZanCache
     {
         $this->lock();
         try {
-            // A missing file is the answer, not a fault.
+            // A missing file is a cache miss, not an error.
             return @unlink(filename: $this->path(key: $key));
         } finally {
             $this->unlock();
@@ -177,10 +172,10 @@ final class FileCache implements ZanCache
         return $this->directory . '/' . hash(algo: 'sha256', data: $key);
     }
 
-    /** The file at `path` while it has not ended; null when there is none. */
+    /** Returns the contents of `path` if it has not expired, or null otherwise. */
     private function read(string $path): ?string
     {
-        // A missing file is the answer, not a fault.
+        // A missing file is a cache miss, not an error.
         $file = @file_get_contents(filename: $path);
         if ($file === false || strlen($file) < 8) {
             return null;
@@ -189,7 +184,7 @@ final class FileCache implements ZanCache
         return $endsAt !== 0 && $endsAt <= time() ? null : $file;
     }
 
-    /** Write `value` under `key` with the lock held. */
+    /** Writes `value` under `key`; caller must hold the directory lock. */
     private function write(string $key, mixed $value, int $ttl): void
     {
         $endsAt = $ttl > 0 ? time() + $ttl : 0;
@@ -202,11 +197,11 @@ final class FileCache implements ZanCache
         }
     }
 
-    /** Put `file` at `path` whole: written aside, then renamed into place. */
+    /** Atomically writes `file` to `path` via a temporary file and rename(). */
     private function land(string $path, string $file): void
     {
         $writing = $this->directory . '/' . self::WRITING_FILE;
-        // Only the owner reads what is kept: tokens and keys among it.
+        // Restrict file permissions to the owner because entries may contain tokens and keys.
         $previous = umask(0o077);
         try {
             $written =
@@ -222,7 +217,7 @@ final class FileCache implements ZanCache
         }
     }
 
-    /** Delete the files that have ended, with the lock held. */
+    /** Removes expired cache files; caller must hold the directory lock. */
     private function sweep(): void
     {
         foreach (scandir(directory: $this->directory) ?: [] as $name) {
@@ -231,13 +226,13 @@ final class FileCache implements ZanCache
             }
             $path = $this->directory . '/' . $name;
             if ($this->read(path: $path) === null) {
-                // Another sweep or delete may have taken it first.
+                // Another sweep or delete may have removed the file already.
                 @unlink(filename: $path);
             }
         }
     }
 
-    /** Take the folder's lock, opening its file at the first write. */
+    /** Acquires the directory lock, opening the lock file on first write. */
     private function lock(): void
     {
         if ($this->lock === null) {

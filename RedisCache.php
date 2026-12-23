@@ -10,10 +10,9 @@ use function is_int;
 use function is_string;
 
 /**
- * The cache in Redis or Valkey, through the phpredis extension: shared by
- * every machine that reaches the server. Pass a client already connected
- * and signed in, without a serializer of its own: values are kept as
- * CachedBytes writes them.
+ * Redis/Valkey-backed cache using the phpredis extension, shared across all
+ * machines connected to the server. Pass an already-connected, authenticated
+ * client without a custom serializer; values are encoded with CachedBytes.
  */
 final readonly class RedisCache implements ZanCache
 {
@@ -50,8 +49,8 @@ final readonly class RedisCache implements ZanCache
     }
 
     /**
-     * Redis starts a missing count at zero itself; the count that equals
-     * `step` is the one just started, which is given the TTL.
+     * Redis initializes missing keys to zero before incrementing, so when
+     * the returned value equals `step`, this call created the key and sets its TTL.
      */
     public function increment(string $key, int $step = 1, int $ttl = 0): ?int
     {

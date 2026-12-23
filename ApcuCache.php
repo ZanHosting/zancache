@@ -12,11 +12,11 @@ use function apcu_inc;
 use function apcu_store;
 
 /**
- * The cache in APCu: shared by the workers of one machine, kept in its
- * memory, so a restart empties it and it lets the oldest values go when
- * it runs short. Like every cache here it keeps text, numbers, booleans,
- * null and lists of them, and refuses an object (CacheableValue), as the
- * byte backends do, although APCu could keep one.
+ * APCu-backed cache: shared across workers on a single machine and stored in
+ * memory, so restarts clear it and older entries are evicted when memory runs
+ * low. Like every cache in this package, it stores strings, numbers, booleans,
+ * null, and arrays of those values, and rejects objects (CacheableValue) to
+ * match the byte-based backends even though APCu could store them.
  */
 final readonly class ApcuCache implements ZanCache
 {
@@ -26,7 +26,7 @@ final readonly class ApcuCache implements ZanCache
         return $success ? $value : $default;
     }
 
-    // APCu's functions are called positionally: its own signatures name their first parameter for either form.
+    // Call APCu functions positionally because their signatures differ between forms.
     public function set(string $key, mixed $value, int $ttl = 0): bool
     {
         CacheableValue::check(value: $value);

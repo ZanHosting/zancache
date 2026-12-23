@@ -5,42 +5,38 @@ declare(strict_types=1);
 namespace ZanHosting\ZanCache\_interface;
 
 /**
- * A cache the workers that share it read and write: on one machine
- * (APCu, a folder of files) or on every machine that reaches it (Redis,
- * Memcached, or an application's own). A value is text, a number, a
- * boolean, null, or an array of these, and our packages cache nothing else:
- * to keep an object, keep its fields and build it again when it is read.
- * The caches of this package refuse an object (`InvalidArgumentException`),
- * so a program that works on one works on all. A cache of your own may
- * accept more, as some applications' own do, but our packages never rely on it. A TTL
- * is in seconds, 0 keeping the value until the cache lets it go.
+ * Shared cache interface usable across workers on a single machine (APCu,
+ * file directory) or across multiple machines (Redis, Memcached, or a custom
+ * backend). Cached values must be strings, numbers, booleans, null, or arrays
+ * of those types—to cache an object, store its fields and reconstruct it on
+ * read. Built-in backends throw InvalidArgumentException for objects so code
+ * behaves consistently across backends. TTL is in seconds; 0 means no expiry.
  */
 interface ZanCache
 {
     /**
-     * The value kept under `key`, or `default` when there is none.
+     * Returns the value stored under `key`, or `default` if absent.
      *
-     * @phpstan-impure Another worker may change the value between two reads.
+     * @phpstan-impure Another worker may update the value between reads.
      */
     public function get(string $key, mixed $default = null): mixed;
 
-    /** Keep `value` under `key`; false when it was not kept. */
+    /** Stores `value` under `key`; returns false if the write failed. */
     public function set(string $key, mixed $value, int $ttl = 0): bool;
 
     /**
-     * Keep `value` under `key` only when nothing is kept there yet: of
-     * two workers adding at once, only one is told true, so it works as
-     * a lock.
+     * Stores `value` under `key` only if it does not already exist. Only one
+     * concurrent caller receives true, so this can be used as a lock.
      */
     public function add(string $key, mixed $value, int $ttl = 0): bool;
 
     /**
-     * Add `step` to the count kept under `key`, starting it at `step`,
-     * kept for `ttl`, when there is none; the new count, or null when
-     * the cache could not count.
+     * Adds `step` to the integer counter under `key`, initializing it to
+     * `step` with the given `ttl` if missing. Returns the new count, or null
+     * if the backend could not perform the increment.
      */
     public function increment(string $key, int $step = 1, int $ttl = 0): ?int;
 
-    /** Forget what is kept under `key`; false when nothing was. */
+    /** Removes the entry for `key`; returns false if nothing was removed. */
     public function delete(string $key): bool;
 }

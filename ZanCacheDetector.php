@@ -12,21 +12,21 @@ use function hash;
 use function sys_get_temp_dir;
 
 /**
- * The cache a package uses when it is given none: APCu when it is on,
- * else a FileCache in the system's temporary folder, named for this
- * installation so two on one server stay apart. Redis and Memcached are
- * never found this way, since only the application knows where they are
- * and how to sign in. Found once per process, then kept.
+ * Default cache selection when no cache is provided: uses APCu if enabled,
+ * otherwise falls back to a FileCache under the system temporary directory
+ * scoped to this installation so separate installations stay isolated. Redis
+ * and Memcached are not auto-detected because connection details are
+ * application-specific. The detected instance is cached for the process.
  *
- * The temporary folder is shared with every account on the machine, so
- * anyone could have made this folder first. FileCache then refuses it, and
- * there is no second choice: the caller passes a cache of its own.
+ * Because the system temp directory is shared by all users on the host,
+ * FileCache will reject the directory if another user created it first; in
+ * that case, callers must pass an explicit cache instance.
  */
 final class ZanCacheDetector
 {
     private static ?ZanCache $detected = null;
 
-    /** @throws RuntimeException when APCu is off and the file cache's folder is not the application's own */
+    /** @throws RuntimeException If APCu is unavailable and the fallback file cache directory is unsafe. */
     public static function detect(): ZanCache
     {
         if (self::$detected !== null) {
