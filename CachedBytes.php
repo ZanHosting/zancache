@@ -22,6 +22,8 @@ use function unserialize;
  * rejected on write and disallowed on unserialize() so tampered cache entries
  * cannot instantiate classes. Entries that fail to decode, contain objects, or
  * exceed the depth limit are treated as cache misses rather than errors.
+ *
+ * @internal
  */
 final class CachedBytes
 {

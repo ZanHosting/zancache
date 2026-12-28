@@ -15,6 +15,8 @@ use function is_resource;
  * objects or resources. Using the same check and error message for both
  * byte-backed caches (CachedBytes) and APCu ensures code that works on one
  * backend works on all of them and fails early during development.
+ *
+ * @internal
  */
 final class CacheableValue
 {
